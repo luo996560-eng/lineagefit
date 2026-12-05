@@ -307,7 +307,153 @@
         scroll-behavior: auto !important;
       }
     }
+
+    /* 遊戲管理器：獨立於原 UI 的低干擾工具層。 */
+    #tm-lineage-manager-launcher { position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 2147483000; }
+    #tm-lineage-manager-launcher, #tm-lineage-manager button { font: inherit; }
+    #tm-lineage-manager-launcher button, #tm-lineage-manager .tm-manager-btn { min-height: 38px; border: 1px solid rgba(233,189,98,.5); border-radius: 10px; color: #ffe8ad; background: linear-gradient(145deg,#3a2715,#17100b); box-shadow: 0 8px 24px #0009; cursor: pointer; padding: 8px 12px; }
+    #tm-lineage-manager-launcher button:hover, #tm-lineage-manager .tm-manager-btn:hover { filter: brightness(1.12); }
+    #tm-lineage-manager-backdrop { position: fixed; inset: 0; z-index: 2147482999; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(5,3,2,.78); backdrop-filter: blur(7px); }
+    #tm-lineage-manager { width: min(760px, 100%); max-height: min(900px, calc(100dvh - 24px)); display: flex; flex-direction: column; overflow: hidden; color: #f7edda; border: 1px solid rgba(233,189,98,.6); border-radius: 16px; background: linear-gradient(160deg,#25180e,#0e0906 72%); box-shadow: 0 24px 80px #000d; }
+    #tm-lineage-manager .tm-manager-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; border-bottom: 1px solid rgba(233,189,98,.2); }
+    #tm-lineage-manager .tm-manager-head h2 { flex: 1; margin: 0; font-size: 18px; color: #ffe39a; }
+    #tm-lineage-manager .tm-manager-close { min-height: 32px; width: 36px; padding: 2px; }
+    #tm-lineage-manager .tm-manager-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 10px 12px 0; }
+    #tm-lineage-manager .tm-manager-tab { flex: 0 0 auto; border: 1px solid rgba(233,189,98,.24); border-bottom: 0; border-radius: 9px 9px 0 0; padding: 8px 11px; color: #c5ad89; background: #130d09; cursor: pointer; }
+    #tm-lineage-manager .tm-manager-tab.active { color: #fff0c7; background: #2d1d11; border-color: rgba(233,189,98,.55); }
+    #tm-lineage-manager .tm-manager-content { overflow: auto; padding: 14px; }
+    #tm-lineage-manager .tm-manager-note { margin: 0 0 12px; color: #c6b394; line-height: 1.55; font-size: 13px; }
+    #tm-lineage-manager .tm-manager-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(250px,1fr)); gap: 8px; }
+    #tm-lineage-manager .tm-field, #tm-lineage-manager .tm-list-card { padding: 9px; border: 1px solid rgba(233,189,98,.18); border-radius: 10px; background: rgba(255,239,194,.045); }
+    #tm-lineage-manager .tm-field label { display: block; color: #d7c29e; font-size: 12px; margin-bottom: 5px; overflow-wrap: anywhere; }
+    #tm-lineage-manager .tm-field small { display: block; color: #9d896c; line-height: 1.4; margin-top: 4px; }
+    #tm-lineage-manager input, #tm-lineage-manager textarea { box-sizing: border-box; width: 100%; min-height: 34px; color: #fff4d7; border: 1px solid rgba(233,189,98,.3); border-radius: 7px; padding: 6px 8px; background: #100b08; }
+    #tm-lineage-manager textarea { min-height: 330px; resize: vertical; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    #tm-lineage-manager input[type='checkbox'] { width: 20px; min-height: 20px; accent-color: #e9bd62; }
+    #tm-lineage-manager .tm-manager-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px 14px; border-top: 1px solid rgba(233,189,98,.2); }
+    #tm-lineage-manager .tm-danger { border-color: rgba(230,62,82,.5); color: #ffb4ae; }
+    #tm-lineage-manager .tm-effect { color: #f0cf88; line-height: 1.5; }
+    #tm-lineage-manager .tm-muted { color: #9d896c; }
+    @media (max-width: 520px) { #tm-lineage-manager-backdrop { padding: 6px; align-items: flex-end; } #tm-lineage-manager { max-height: calc(100dvh - 12px); border-radius: 14px 14px 8px 8px; } #tm-lineage-manager-launcher button { min-height: 36px; padding: 7px 9px; } }
   `;
+
+  const SAVE_KEY = 'spire_v2_save_v1';
+  const managerEffects = {
+    gold: '金幣：影響商店、事件與營火的購買／移除費用。',
+    hp: '目前生命：戰鬥開始時會帶入；改太低可能立即觸發敗北。',
+    maxHp: '最大生命：提高可承受傷害上限；通常也會同步限制目前生命。',
+    deck: '牌組：每張卡以 defId 指向卡牌資料；upgraded=true 代表升級版。',
+    pets: '寵物：戰鬥場上的寵物，可增加咬牌取回手牌的機會。',
+    relics: '遺物：defId 指向遺物，tier 可為 base、plus5、awakened。',
+    energy: '能量：本回合可支付卡牌費用；戰鬥更新時會重新計算部分回合值。',
+    block: '格擋：抵銷受到的傷害；回合切換可能清除或保留。',
+    statuses: '狀態效果：中毒、灼燒、流血、易傷、虛弱、力量等會直接影響戰鬥。',
+  };
+
+  function tmEscape(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  }
+
+  function tmReadSave() {
+    try { const raw = localStorage.getItem(SAVE_KEY); return raw ? JSON.parse(raw) : null; } catch { return null; }
+  }
+
+  function tmPathGet(object, path) {
+    return path.split('.').reduce((current, key) => current == null ? undefined : current[key], object);
+  }
+
+  function tmPathSet(object, path, value) {
+    const keys = path.split('.');
+    let current = object;
+    keys.slice(0, -1).forEach(key => { current = current[key]; });
+    current[keys[keys.length - 1]] = value;
+  }
+
+  function tmFlatten(value, prefix = '', output = [], depth = 0) {
+    if (depth > 5 || value == null) return output;
+    if (typeof value !== 'object') { output.push([prefix, value]); return output; }
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => tmFlatten(item, prefix ? `${prefix}.${index}` : String(index), output, depth + 1));
+      return output;
+    }
+    Object.entries(value).forEach(([key, item]) => {
+      const path = prefix ? `${prefix}.${key}` : key;
+      if (['map', 'telemetry', 'events', 'drawPile', 'discardPile', 'exhaustPile'].includes(key) && depth === 0) return;
+      tmFlatten(item, path, output, depth + 1);
+    });
+    return output;
+  }
+
+  function tmExplain(path) {
+    const key = path.split('.').pop();
+    return managerEffects[key] || managerEffects[path.split('.')[0]] || '直接改變存檔中的此欄位；套用後重新載入，效果依目前遊戲邏輯生效。';
+  }
+
+  function tmPrimitiveFields(state) {
+    return tmFlatten(state).filter(([path, value]) => ['string', 'number', 'boolean'].includes(typeof value)).slice(0, 220);
+  }
+
+  function tmValueControl(path, value) {
+    const type = typeof value;
+    if (type === 'boolean') return `<input data-tm-path="${tmEscape(path)}" type="checkbox" ${value ? 'checked' : ''} aria-label="${tmEscape(path)}">`;
+    const inputType = type === 'number' ? 'number' : 'text';
+    return `<input data-tm-path="${tmEscape(path)}" type="${inputType}" value="${tmEscape(value)}" step="any">`;
+  }
+
+  function tmRenderStateTab(state) {
+    if (!state) return '<p class="tm-manager-note">目前沒有存檔。請先在遊戲標題頁按「開始新冒險」，再開啟管理器。</p>';
+    const fields = tmPrimitiveFields(state).map(([path, value]) => `<div class="tm-field"><label>${tmEscape(path)}</label>${tmValueControl(path, value)}<small>${tmEscape(tmExplain(path))}</small></div>`).join('');
+    return `<p class="tm-manager-note">這裡列出存檔中的可編輯基礎值；牌組、寵物、遺物與完整巢狀資料請用其他分頁。修改後按「套用並重新載入」才會寫入。</p><div class="tm-manager-grid">${fields || '<p class="tm-muted">目前沒有可編輯的基礎值。</p>'}</div>`;
+  }
+
+  function tmRenderDeckTab(state) {
+    if (!state) return '<p class="tm-manager-note">尚無存檔可編輯。</p>';
+    const deck = Array.isArray(state.deck) ? state.deck : [];
+    const cards = deck.map((card, index) => `<div class="tm-list-card"><label>第 ${index + 1} 張</label><input data-tm-path="deck.${index}.defId" value="${tmEscape(card.defId)}" placeholder="卡牌 defId"><label class="tm-muted">升級版 <input data-tm-path="deck.${index}.upgraded" type="checkbox" ${card.upgraded ? 'checked' : ''}></label><button class="tm-manager-btn tm-danger" data-tm-remove-deck="${index}">移除這張卡</button><small class="tm-effect">${tmEscape(managerEffects.deck)}</small></div>`).join('');
+    const pets = (state.pets || []).map((pet, index) => `<div class="tm-list-card"><label>寵物 ${index + 1}</label><input data-tm-path="pets.${index}.id" value="${tmEscape(pet.id)}" placeholder="寵物 id"><input data-tm-path="pets.${index}.name" value="${tmEscape(pet.name || '')}" placeholder="顯示名稱"><small class="tm-effect">${tmEscape(managerEffects.pets)}</small></div>`).join('');
+    const relics = (state.relics || []).map((relic, index) => `<div class="tm-list-card"><label>遺物 ${index + 1}</label><input data-tm-path="relics.${index}.defId" value="${tmEscape(relic.defId)}" placeholder="遺物 defId"><input data-tm-path="relics.${index}.tier" value="${tmEscape(relic.tier || 'base')}" placeholder="base / plus5 / awakened"><small class="tm-effect">${tmEscape(managerEffects.relics)}</small></div>`).join('');
+    return `<p class="tm-manager-note">牌組可直接填入遊戲資料表中的 defId；不確定名稱時，可先用遊戲既有牌組或「JSON 進階編輯」查看。升級版會把 upgraded 設為 true。</p><h3>牌組（${deck.length} 張）</h3><div class="tm-manager-grid">${cards || '<p class="tm-muted">牌組目前為空。</p>'}</div><div class="tm-list-card"><label>新增卡牌 defId</label><input id="tm-new-card-id" placeholder="例如 item_red_potion"><button class="tm-manager-btn" id="tm-add-card">加入牌組</button></div><h3>寵物（${(state.pets || []).length} 隻）</h3><div class="tm-manager-grid">${pets || '<p class="tm-muted">目前沒有寵物；可在 JSON 編輯中加入完整寵物物件。</p>'}</div><h3>遺物（${(state.relics || []).length} 件）</h3><div class="tm-manager-grid">${relics || '<p class="tm-muted">目前沒有遺物。</p>'}</div>`;
+  }
+
+  function tmRenderEncyclopedia(state) {
+    const entries = Object.entries(managerEffects).map(([key, effect]) => `<div class="tm-list-card"><strong>${tmEscape(key)}</strong><div class="tm-effect">${tmEscape(effect)}</div></div>`).join('');
+    const counts = state ? `<p class="tm-manager-note">目前存檔：牌組 ${state.deck?.length || 0} 張、寵物 ${state.pets?.length || 0} 隻、遺物 ${state.relics?.length || 0} 件；金幣 ${state.gold ?? '—'}、生命 ${state.hp ?? '—'}/${state.maxHp ?? '—'}。</p>` : '';
+    return `<p class="tm-manager-note">小百科會把管理器可碰到的主要系統與修改後果集中列出。所有未列出的巢狀欄位仍可在「狀態數值」或「JSON 進階編輯」查看；不熟悉欄位時，建議先備份 JSON。</p>${counts}<div class="tm-manager-grid">${entries}</div>`;
+  }
+
+  function tmRenderJsonTab(state) {
+    return state ? `<p class="tm-manager-note">這是完整存檔 JSON。可修改任何欄位，包括戰鬥中的 hero、mercenaries、enemies、hand、gacha、statuses、牌堆與事件進度；格式錯誤不會套用。</p><textarea id="tm-json-editor" spellcheck="false">${tmEscape(JSON.stringify(state, null, 2))}</textarea>` : '<p class="tm-manager-note">尚無存檔可編輯。</p>';
+  }
+
+  function tmCreateManager() {
+    if (document.getElementById('tm-lineage-manager-launcher')) return;
+    const launcher = document.createElement('div');
+    launcher.id = 'tm-lineage-manager-launcher';
+    launcher.innerHTML = '<button type="button" title="開啟牌組、數值與百科管理器">🛠️ 管理器</button>';
+    document.body.appendChild(launcher);
+    launcher.querySelector('button').onclick = () => tmOpenManager();
+  }
+
+  function tmOpenManager() {
+    if (document.getElementById('tm-lineage-manager-backdrop')) return;
+    let state = tmReadSave();
+    let activeTab = 'state';
+    const backdrop = document.createElement('div');
+    backdrop.id = 'tm-lineage-manager-backdrop';
+    backdrop.innerHTML = `<section id="tm-lineage-manager" role="dialog" aria-modal="true" aria-label="遊戲管理器"><div class="tm-manager-head"><h2>🛠️ 遊戲管理器</h2><button class="tm-manager-btn tm-manager-close" type="button">×</button></div><nav class="tm-manager-tabs"><button class="tm-manager-tab active" data-tm-tab="state">狀態數值</button><button class="tm-manager-tab" data-tm-tab="deck">牌組／寵物／遺物</button><button class="tm-manager-tab" data-tm-tab="encyclopedia">小百科</button><button class="tm-manager-tab" data-tm-tab="json">JSON 進階編輯</button></nav><div class="tm-manager-content"></div><div class="tm-manager-actions"><button class="tm-manager-btn" data-tm-apply>套用並重新載入</button><button class="tm-manager-btn" data-tm-refresh>重新讀取存檔</button><button class="tm-manager-btn tm-danger" data-tm-close>取消</button></div></section>`;
+    document.body.appendChild(backdrop);
+    const manager = backdrop.querySelector('#tm-lineage-manager');
+    const content = manager.querySelector('.tm-manager-content');
+    const render = () => { content.innerHTML = activeTab === 'state' ? tmRenderStateTab(state) : activeTab === 'deck' ? tmRenderDeckTab(state) : activeTab === 'encyclopedia' ? tmRenderEncyclopedia(state) : tmRenderJsonTab(state); manager.querySelectorAll('[data-tm-tab]').forEach(tab => tab.classList.toggle('active', tab.dataset.tmTab === activeTab)); tmBindManagerEvents(); };
+    const close = () => backdrop.remove();
+    const collect = () => { manager.querySelectorAll('[data-tm-path]').forEach(input => { const path = input.dataset.tmPath; const old = tmPathGet(state, path); let value = input.type === 'checkbox' ? input.checked : input.value; if (typeof old === 'number') value = Number(value); tmPathSet(state, path, value); }); };
+    const apply = () => { try { if (activeTab === 'json') state = JSON.parse(manager.querySelector('#tm-json-editor').value); else collect(); state.savedAt = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(state)); location.reload(); } catch (error) { alert(`無法套用：${error.message}`); } };
+    const addCard = () => { const input = manager.querySelector('#tm-new-card-id'); const defId = input?.value.trim(); if (!defId) return; state.deck = Array.isArray(state.deck) ? state.deck : []; state.deck.push({ instanceId: `tm_${Date.now()}`, defId, upgraded: false }); render(); };
+    const bind = () => { manager.querySelectorAll('[data-tm-tab]').forEach(tab => { tab.onclick = () => { if (activeTab === 'state' || activeTab === 'deck') collect(); activeTab = tab.dataset.tmTab; render(); }; }); manager.querySelector('[data-tm-apply]').onclick = apply; manager.querySelector('[data-tm-refresh]').onclick = () => { state = tmReadSave(); render(); }; manager.querySelector('[data-tm-close]').onclick = close; manager.querySelector('.tm-manager-close').onclick = close; const addCardButton = manager.querySelector('#tm-add-card'); if (addCardButton) addCardButton.onclick = addCard; manager.querySelectorAll('[data-tm-remove-deck]').forEach(button => { button.onclick = () => { collect(); state.deck.splice(Number(button.dataset.tmRemoveDeck), 1); render(); }; }); };
+    window.tmLineageManager = { open: tmOpenManager, readSave: tmReadSave };
+    function tmBindManagerEvents() { bind(); }
+    render();
+  }
 
   function ensureViewportMeta() {
     let meta = document.querySelector('meta[name="viewport"]');
@@ -341,6 +487,7 @@
     document.documentElement.classList.add(ROOT_CLASS);
     addStyle();
     updateViewportVars();
+    tmCreateManager();
 
     window.addEventListener('resize', updateViewportVars, { passive: true });
     window.addEventListener('orientationchange', updateViewportVars, { passive: true });
